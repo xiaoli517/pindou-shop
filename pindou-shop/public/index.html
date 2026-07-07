@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>拼豆DIY会员中心</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-50 min-h-screen pb-20">
+<!-- 顶部欢迎区 -->
+<div class="bg-gradient-to-r from-purple-500 to-pink-500 text-white p-6 rounded-b-3xl">
+    <h1 class="text-xl font-bold">拼豆DIY手工馆</h1>
+    <p class="text-sm opacity-90 mt-1">创意无限 · 快乐拼豆</p>
+</div>
+
+<!-- 登录/注册入口 -->
+<div id="login-box" class="mx-4 -mt-4 bg-white rounded-xl shadow-md p-5">
+    <div class="space-y-3">
+        <input type="tel" id="user-phone" placeholder="请输入手机号" maxlength="11" 
+               class="w-full border border-gray-200 p-3 rounded-lg text-sm">
+        <button onclick="loginMember()" class="w-full bg-purple-500 text-white py-3 rounded-lg font-medium">
+            登录/查询会员
+        </button>
+        <button onclick="showRegister()" class="w-full text-purple-500 text-sm py-2">
+            还不是会员？立即注册
+        </button>
+    </div>
+</div>
+
+<!-- 会员中心（登录后显示） -->
+<div id="member-center" class="hidden">
+    <!-- 会员信息卡片 -->
+    <div class="mx-4 -mt-4 bg-white rounded-xl shadow-md p-5">
+        <div class="flex items-center justify-between">
+            <div>
+                <h2 class="text-lg font-bold" id="m-name">--</h2>
+                <p class="text-xs text-gray-500 mt-1" id="m-level">普通会员</p>
+            </div>
+            <div class="text-right">
+                <p class="text-2xl font-bold text-purple-600">¥<span id="m-balance">0.00</span></p>
+                <p class="text-xs text-gray-500">账户余额</p>
+            </div>
+        </div>
+        <div class="flex justify-around mt-4 pt-4 border-t border-gray-100 text-center">
+            <div>
+                <p class="font-bold text-lg" id="m-points">0</p>
+                <p class="text-xs text-gray-500">积分</p>
+            </div>
+            <div>
+                <p class="font-bold text-lg">¥<span id="m-consume">0.00</span></p>
+                <p class="text-xs text-gray-500">累计消费</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- 功能菜单 -->
+    <div class="mx-4 mt-4 grid grid-cols-3 gap-3">
+        <div onclick="switchTab('groupon')" class="bg-white rounded-xl p-4 text-center shadow-sm cursor-pointer">
+            <div class="text-2xl mb-1">🎟</div>
+            <p class="text-xs">团购套餐</p>
+        </div>
+        <div onclick="switchTab('orders')" class="bg-white rounded-xl p-4 text-center shadow-sm cursor-pointer">
+            <div class="text-2xl mb-1">📋</div>
+            <p class="text-xs">消费记录</p>
+        </div>
+        <div onclick="logout()" class="bg-white rounded-xl p-4 text-center shadow-sm cursor-pointer">
+            <div class="text-2xl mb-1">🚪</div>
+            <p class="text-xs">退出登录</p>
+        </div>
+    </div>
+
+    <!-- 团购套餐列表 -->
+    <div id="tab-groupon" class="mx-4 mt-5">
+        <h3 class="font-bold mb-3">热门团购套餐</h3>
+        <div id="groupon-list" class="space-y-3"></div>
+    </div>
+
+    <!-- 消费记录 -->
+    <div id="tab-orders" class="mx-4 mt-5 hidden">
+        <h3 class="font-bold mb-3">我的消费记录</h3>
+        <div id="order-list" class="space-y-2"></div>
+    </div>
+</div>
+
+<!-- 注册弹窗 -->
+<div id="register-modal" class="fixed inset-0 bg-black/50 hidden flex items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-xl p-5 w-full max-w-sm">
+        <h3 class="text-lg font-bold mb-4">会员注册</h3>
+        <input type="text" id="reg-name" placeholder="您的姓名" class="w-full border p-3 rounded-lg mb-3 text-sm">
+        <input type="tel" id="reg-phone" placeholder="手机号" maxlength="11" class="w-full border p-3 rounded-lg mb-4 text-sm">
+        <div class="flex gap-2">
+            <button onclick="closeRegister()" class="flex-1 border py-2 rounded-lg">取消</button>
+            <button onclick="doRegister()" class="flex-1 bg-purple-500 text-white py-2 rounded-lg">确认注册</button>
+        </div>
+    </div>
+</div>
+
+<script>
+const API = '/api';
+let currentPhone = '';
+
+// 页面切换
+function switchTab(name) {
+    document.querySelectorAll('#tab-groupon, #tab-orders').forEach(el => el.classList.add('hidden'));
+    document.getElementById('tab-' + name).classList.remove('hidden');
+    if (name === 'orders') loadMyOrders();
+    if (name === 'groupon') loadGroupon();
+}
+
+// 会员登录查询
+function loginMember() {
+    const phone = document.getElementById('user-phone').value.trim();
+    if (!/^1\d{10}$/.test(phone)) return alert('请输入正确的手机号');
+    
+    fetch(API + '/member/info?phone=' + phone)
+        .then(r => r.json())
+        .then(res => {
+            if (res.success) {
+                currentPhone = phone;
+                showMemberCenter(res.data);
+                loadGroupon();
+            } else {
+                alert(res.msg);
+            }
+        });
+}
+
+function showMemberCenter(data) {
+    document.getElementById('login-box').classList.add('hidden');
+    document.getElementById('member-center').classList.remove('hidden');
+    document.getElementById('m-name').innerText = data.name;
+    document.getElementById('m-level').innerText = data.level;
+    document.getElementById('m-balance').innerText = Number(data.balance).toFixed(2);
+    document.getElementById('m-points').innerText = data.points;
+    document.getElementById('m-consume').innerText = Number(data.total_consume).toFixed(2);
+}
+
+// 注册相关
+function showRegister() {
+    document.getElementById('register-modal').classList.remove('hidden');
+}
+
+function closeRegister() {
+    document.getElementById('register-modal').classList.add('hidden');
+}
+
+function doRegister() {
+    const name = document.getElementById('reg-name').value.trim();
+    const phone = document.getElementById('reg-phone').value.trim();
+    if (!name || !phone) return alert('请填写完整信息');
+    
+    fetch(API + '/member/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, phone })
+    }).then(r => r.json())
+      .then(res => {
+          if (res.success) {
+              alert('注册成功！请登录');
+              closeRegister();
+              document.getElementById('user-phone').value = phone;
+          } else {
+              alert(res.msg);
+          }
+      });
+}
+
+// 团购套餐
+function loadGroupon() {
+    fetch(API + '/groupon/packages')
+        .then(r => r.json())
+        .then(res => {
+            const list = document.getElementById('groupon-list');
+            list.innerHTML = res.data.map(pkg => `
+                <div class="bg-white rounded-xl p-4 shadow-sm flex justify-between items-center">
+                    <div>
+                        <h4 class="font-bold">${pkg.name}</h4>
+                        <p class="text-xs text-gray-500 mt-1">${pkg.description}</p>
+                    </div>
+                    <div class="text-right">
+                        <p class="text-lg font-bold text-red-500">¥${pkg.price}</p>
+                        <button class="text-xs bg-purple-100 text-purple-600 px-3 py-1 rounded-full mt-1">到店购买</button>
+                    </div>
+                </div>
+            `).join('');
+        });
+}
+
+// 我的消费记录
+function loadMyOrders() {
+    fetch(API + '/member/orders?phone=' + currentPhone)
+        .then(r => r.json())
+        .then(res => {
+            const list = document.getElementById('order-list');
+            if (res.data.length === 0) {
+                list.innerHTML = '<p class="text-center text-gray-400 py-8 text-sm">暂无消费记录</p>';
+                return;
+            }
+            list.innerHTML = res.data.map(o => `
+                <div class="bg-white rounded-lg p-3 text-sm">
+                    <div class="flex justify-between">
+                        <span>${o.seat_name} 体验</span>
+                        <span class="font-bold text-red-500">¥${o.total_amount}</span>
+                    </div>
+                    <div class="text-xs text-gray-400 mt-1 flex justify-between">
+                        <span>时长 ${o.duration} 分钟 · ${o.pay_type}</span>
+                        <span>${o.time}</span>
+                    </div>
+                </div>
+            `).join('');
+        });
+}
+
+function logout() {
+    currentPhone = '';
+    document.getElementById('member-center').classList.add('hidden');
+    document.getElementById('login-box').classList.remove('hidden');
+    document.getElementById('user-phone').value = '';
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>拼豆店管理后台</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100">
+<!-- 登录页 -->
+<div id="login-page" class="h-screen flex items-center justify-center">
+    <div class="bg-white p-8 rounded-lg shadow-md w-96">
+        <h2 class="text-2xl font-bold text-center mb-6">拼豆店管理系统</h2>
+        <input type="text" id="login-username" placeholder="账号" class="w-full border p-3 mb-3 rounded">
+        <input type="password" id="login-password" placeholder="密码" class="w-full border p-3 mb-4 rounded">
+        <button onclick="doLogin()" class="w-full bg-blue-500 text-white py-3 rounded">登录</button>
+        <p class="text-xs text-gray-400 mt-3 text-center">默认账号：admin / 123456</p>
+    </div>
+</div>
+
+<!-- 主后台 -->
+<div id="admin-main" class="hidden flex h-screen">
+    <!-- 左侧菜单 -->
+    <div class="w-56 bg-gray-800 text-white p-4 relative">
+        <h2 class="text-lg font-bold mb-6">管理后台</h2>
+        <div class="space-y-1">
+            <div class="p-2 hover:bg-gray-700 rounded cursor-pointer bg-gray-700" onclick="showPage('dashboard')">📊 数据概览</div>
+            <div class="p-2 hover:bg-gray-700 rounded cursor-pointer" onclick="showPage('member')">👤 会员管理</div>
+            <div class="p-2 hover:bg-gray-700 rounded cursor-pointer" onclick="showPage('groupon')">🎟 团购管理</div>
+            <div class="p-2 hover:bg-gray-700 rounded cursor-pointer" onclick="showPage('order')">📋 订单记录</div>
+            <div class="p-2 hover:bg-gray-700 rounded cursor-pointer" onclick="showPage('setting')">⚙️ 系统设置</div>
+        </div>
+        <div class="absolute bottom-4 left-4 right-4 text-sm text-gray-400">
+            <p>账号：<span id="admin-name"></span></p>
+            <button onclick="logout()" class="text-red-400 mt-2">退出登录</button>
+        </div>
+    </div>
+    
+    <!-- 右侧内容区 -->
+    <div class="flex-1 p-6 overflow-y-auto">
+        <!-- 数据概览 -->
+        <div id="page-dashboard" class="page-content">
+            <h2 class="text-xl font-bold mb-4">经营数据概览</h2>
+            <div class="grid grid-cols-4 gap-4 mb-6">
+                <div class="bg-white p-5 rounded-lg shadow-sm">
+                    <p class="text-gray-500 text-sm">今日营业额</p>
+                    <p class="text-2xl font-bold text-green-600" id="stat-revenue">0.00</p>
+                </div>
+                <div class="bg-white p-5 rounded-lg shadow-sm">
+                    <p class="text-gray-500 text-sm">今日订单</p>
+                    <p class="text-2xl font-bold text-blue-600" id="stat-orders">0</p>
+                </div>
+                <div class="bg-white p-5 rounded-lg shadow-sm">
+                    <p class="text-gray-500 text-sm">会员总数</p>
+                    <p class="text-2xl font-bold text-purple-600" id="stat-members">0</p>
+                </div>
+                <div class="bg-white p-5 rounded-lg shadow-sm">
+                    <p class="text-gray-500 text-sm">在客台位</p>
+                    <p class="text-2xl font-bold text-orange-600" id="stat-seats">0</p>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 会员管理 -->
+        <div id="page-member" class="page-content hidden">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-xl font-bold">会员管理</h2>
+                <button onclick="addMember()" class="bg-blue-500 text-white px-4 py-2 rounded text-sm">+ 新增会员</button>
+            </div>
+            <input type="text" id="member-search" placeholder="搜索姓名/手机号" 
+                   class="w-full border p-2 rounded mb-3 text-sm" oninput="loadMembers()">
+            <div class="bg-white rounded-lg overflow-hidden">
+                <table class="w-full text-sm">
+                    <thead class="bg-gray-50 text-gray-600">
+                        <tr>
+                            <th class="p-3 text-left">姓名</th>
+                            <th class="p-3 text-left">手机号</th>
+                            <th class="p-3 text-left">等级</th>
+                            <th class="p-3 text-left">余额</th>
+                            <th class="p-3 text-left">积分</th>
+                            <th class="p-3 text-left">累计消费</th>
+                            <th class="p-3 text-left">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="member-table"></tbody>
+                </table>
+            </div>
+        </div>
+        
+        <!-- 团购管理 -->
+        <div id="page-groupon" class="page-content hidden">
+            <h2 class="text-xl font-bold mb-4">团购券管理</h2>
+            <div class="bg-white p-4 rounded-lg mb-4">
+                <h3 class="font-bold mb-2">添加团购券码</h3>
+                <div class="flex gap-2 flex-wrap">
+                    <select id="pkg-select" class="border p-2 rounded text-sm"></select>
+                    <input type="text" id="new-code" placeholder="券码" class="border p-2 rounded text-sm flex-1 min-w-[120px]">
+                    <button onclick="addGrouponCode()" class="bg-purple-500 text-white px-4 py-2 rounded text-sm">添加</button>
+                </div>
+            </div>
+            <div class="bg-white p-4 rounded-lg">
+                <h3 class="font-bold mb-2">核销记录</h3>
+                <div id="groupon-records" class="text-sm max-h-96 overflow-y-auto"></div>
+            </div>
+        </div>
+        
+        <!-- 订单记录 -->
+        <div id="page-order" class="page-content hidden">
+            <h2 class="text-xl font-bold mb-4">订单记录</h2>
+            <div class="bg-white rounded-lg p-4">
+                <div id="order-list" class="text-sm max-h-[500px] overflow-y-auto"></div>
+            </div>
+        </div>
+        
+        <!-- 系统设置 -->
+        <div id="page-setting" class="page-content hidden">
+            <h2 class="text-xl font-bold mb-4">系统设置</h2>
+            <div class="bg-white p-5 rounded-lg space-y-4">
+                <div>
+                    <label class="block text-sm text-gray-600 mb-1">每分钟单价（元）</label>
+                    <input type="number" value="1" class="border p-2 rounded w-32 text-sm">
+                </div>
+                <div>
+                    <label class="block text-sm text-gray-600 mb-1">台位设置</label>
+                    <p class="text-xs text-gray-400">可在台位管理中增删台位</p>
+                </div>
+                <hr>
+                <div>
+                    <p class="text-sm text-gray-600 mb-2">顾客端访问地址</p>
+                    <p class="text-sm text-blue-500">/index.html （直接分享给顾客即可使用）</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+const API = '/api';
+
+// 登录逻辑
+function doLogin() {
+    const username = document.getElementById('login-username').value;
+    const password = document.getElementById('login-password').value;
+    
+    fetch(API + '/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password })
+    }).then(r => r.json())
+      .then(res => {
+          if (res.success) {
+              localStorage.setItem('staff', JSON.stringify(res.data));
+              showAdmin();
+          } else {
+              alert(res.msg);
+          }
+      });
+}
+
+function showAdmin() {
+    const staff = JSON.parse(localStorage.getItem('staff'));
+    if (!staff) return;
+    
+    document.getElementById('login-page').classList.add('hidden');
+    document.getElementById('admin-main').classList.remove('hidden');
+    document.getElementById('admin-name').innerText = staff.username;
+    
+    loadStats();
+    loadMembers();
+    loadGrouponPackages();
+    loadGrouponRecords();
+    loadOrders();
+}
+
+// 页面切换
+function showPage(name) {
+    document.querySelectorAll('.page-content').forEach(el => el.classList.add('hidden'));
+    document.querySelectorAll('#admin-main .space-y-1 > div').forEach(el => {
+        el.classList.remove('bg-gray-700');
+    });
+    document.getElementById('page-' + name).classList.remove('hidden');
+    event.target.classList.add('bg-gray-700');
+}
+
+// 统计数据
+function loadStats() {
+    fetch(API + '/stats')
+        .then(r => r.json())
+        .then(res => {
+            document.getElementById('stat-revenue').innerText = res.data.todayRevenue.toFixed(2);
+            document.getElementById('stat-orders').innerText = res.data.todayOrder;
+            document.getElementById('stat-members').innerText = res.data.memberCount;
+            document.getElementById('stat-seats').innerText = res.data.usingSeats;
+        });
+}
+
+// 会员列表
+function loadMembers() {
+    const keyword = document.getElementById('member-search')?.value || '';
+    fetch(API + '/members?keyword=' + keyword)
+        .then(r => r.json())
+        .then(res => {
+            const tbody = document.getElementById('member-table');
+            tbody.innerHTML = res.data.map(m => `
+                <tr class="border-t">
+                    <td class="p-3">${m.name}</td>
+                    <td class="p-3">${m.phone}</td>
+                    <td class="p-3">${m.level}</td>
+                    <td class="p-3">¥${Number(m.balance).toFixed(2)}</td>
+                    <td class="p-3">${m.points}</td>
+                    <td class="p-3">¥${Number(m.total_consume).toFixed(2)}</td>
+                    <td class="p-3">
+                        <button onclick="rechargeMember(${m.id})" class="text-blue-500 mr-2 text-xs">充值</button>
+                    </td>
+                </tr>
+            `).join('');
+        });
+}
+
+function addMember() {
+    const name = prompt('会员姓名：');
+    if (!name) return;
+    const phone = prompt('会员手机号：');
+    if (!phone) return;
+    
+    fetch(API + '/members/add', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, phone })
+    }).then(r => r.json())
+      .then(res => {
+          if (res.success) {
+              alert('添加成功');
+              loadMembers();
+              loadStats();
+          } else {
+              alert(res.msg);
+          }
+      });
+}
+
+function rechargeMember(id) {
+    const amount = prompt('充值金额：');
+    if (!amount || isNaN(amount)) return;
+    const gift = prompt('赠送金额（无则填0）：') || 0;
+    
+    fetch(API + '/members/recharge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, amount, gift })
+    }).then(r => r.json())
+      .then(res => {
+          if (res.success) {
+              alert('充值成功');
+              loadMembers();
+              loadStats();
+          }
+      });
+}
+
+// 团购相关
+function loadGrouponPackages() {
+    fetch(API + '/groupon/packages')
+        .then(r => r.json())
+        .then(res => {
+            const sel = document.getElementById('pkg-select');
+            sel.innerHTML = res.data.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+        });
+}
+
+function addGrouponCode() {
+    const pkgId = document.getElementById('pkg-select').value;
+    const pkgName = document.getElementById('pkg-select').options[document.getElementById('pkg-select').selectedIndex].text;
+    const code = document.getElementById('new-code').value.trim();
+    if (!code) return alert('请输入券码');
+    
+    fetch(API + '/groupon/add', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, packageId: pkgId, packageName: pkgName })
+    }).then(r => r.json())
+      .then(res => {
+          if (res.success) {
+              alert('添加成功');
+              document.getElementById('new-code').value = '';
+              loadGrouponRecords();
+          } else {
+              alert(res.msg);
+          }
+      });
+}
+
+function loadGrouponRecords() {
+    fetch(API + '/groupon/records')
+        .then(r => r.json())
+        .then(res => {
+            const box = document.getElementById('groupon-records');
+            box.innerHTML = res.data.map(g => `
+                <div class="border-b py-2 flex justify-between">
+                    <span>${g.package_name} | 券号：${g.code}</span>
+                    <span class="${g.status === 'used' ? 'text-green-600' : 'text-gray-400'}">
+                        ${g.status === 'used' ? '已核销 ' + g.verify_time : '未使用'}
+                    </span>
+                </div>
+            `).join('');
+        });
+}
+
+// 订单列表
+function loadOrders() {
+    fetch(API + '/orders')
+        .then(r => r.json())
+        .then(res => {
+            const box = document.getElementById('order-list');
+            if (res.data.length === 0) {
+                box.innerHTML = '<p class="text-gray-400 py-4 text-center">暂无订单</p>';
+                return;
+            }
+            box.innerHTML = res.data.map(o => `
+                <div class="border-b py-2 flex justify-between">
+                    <span>${o.seat_name} | 时长${o.duration}分钟 | ${o.pay_type || '-'}</span>
+                    <span>¥${Number(o.total_amount).toFixed(2)} <span class="text-gray-400 text-xs ml-2">${o.end_time || o.create_time}</span></span>
+                </div>
+            `).join('');
+        });
+}
+
+function logout() {
+    localStorage.removeItem('staff');
+    location.reload();
+}
+
+// 初始化
+if (localStorage.getItem('staff')) {
+    showAdmin();
+}
+</script>
+</body>
+</html>

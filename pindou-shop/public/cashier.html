@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>拼豆店收银系统</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 min-h-screen">
+<div class="flex h-screen">
+    <!-- 左侧台位看板 -->
+    <div class="flex-1 p-4 overflow-y-auto">
+        <div class="flex justify-between items-center mb-4">
+            <h1 class="text-xl font-bold">台位看板</h1>
+            <div class="text-sm text-gray-500" id="current-time"></div>
+        </div>
+        <div class="grid grid-cols-4 gap-3" id="seat-grid"></div>
+    </div>
+    
+    <!-- 右侧操作栏 -->
+    <div class="w-80 bg-white shadow-lg p-4 flex flex-col">
+        <h2 class="font-bold text-lg mb-3">快捷操作</h2>
+        
+        <div class="mb-4">
+            <input type="text" id="member-phone" placeholder="输入会员手机号" 
+                   class="w-full border p-2 rounded mb-2 text-sm" oninput="searchMember()">
+            <div id="member-info" class="text-xs bg-blue-50 p-2 rounded hidden"></div>
+        </div>
+        
+        <div class="mb-4">
+            <input type="text" id="groupon-code" placeholder="输入团购券码" 
+                   class="w-full border p-2 rounded mb-2 text-sm">
+            <button onclick="verifyGroupon()" class="w-full bg-purple-500 text-white py-2 rounded text-sm">核销团购券</button>
+        </div>
+        
+        <div class="flex-1"></div>
+        
+        <div class="border-t pt-3 text-sm text-gray-500">
+            <p>当前收银员：<span id="staff-name"></span></p>
+            <button onclick="logout()" class="text-red-500 mt-2 text-xs">退出登录</button>
+        </div>
+    </div>
+</div>
+
+<!-- 结账弹窗 -->
+<div id="pay-modal" class="fixed inset-0 bg-black/50 hidden flex items-center justify-center z-50">
+    <div class="bg-white p-6 rounded-lg w-96">
+        <h3 class="text-lg font-bold mb-4">订单结算</h3>
+        <div class="space-y-2 mb-4 text-sm">
+            <p>台位：<span id="pay-seat" class="font-bold"></span></p>
+            <p>时长：<span id="pay-duration" class="font-bold"></span> 分钟</p>
+            <p class="text-xl font-bold text-red-500 pt-2">应付：¥<span id="pay-amount"></span></p>
+        </div>
+        <div class="space-y-2 text-sm">
+            <label class="flex items-center gap-2">
+                <input type="checkbox" id="use-balance"> 会员余额支付
+            </label>
+            <select id="pay-type" class="w-full border p-2 rounded">
+                <option value="微信支付">微信支付</option>
+                <option value="支付宝">支付宝</option>
+                <option value="现金">现金</option>
+            </select>
+        </div>
+        <div class="flex gap-2 mt-5">
+            <button onclick="closePayModal()" class="flex-1 border py-2 rounded">取消</button>
+            <button onclick="confirmPay()" class="flex-1 bg-green-500 text-white py-2 rounded">确认结账</button>
+        </div>
+    </div>
+</div>
+
+<script>
+const API = '/api';
+let currentSeatId = null;
+let currentMember = null;
+
+// 登录校验
+if (!localStorage.getItem('staff')) {
+    location.href = '/admin.html';
+} else {
+    document.getElementById('staff-name').innerText = JSON.parse(localStorage.getItem('staff')).username;
+}
+
+// 实时时间
+setInterval(() => {
+    document.getElementById('current-time').innerText = new Date().toLocaleString();
+}, 1000);
+
+// 加载台位
+function loadSeats() {
+    fetch(API + '/seats')
+        .then(r => r.json())
+        .then(res => {
+            const grid = document.getElementById('seat-grid');
+            grid.innerHTML = res.data.map(seat => {
+                const color = seat.status === 'idle' 
+                    ? 'bg-green-100 border-green-300 text-green-700' 
+                    : 'bg-red-100 border-red-300 text-red-700';
+                const statusText = seat.status === 'idle' ? '空闲' : '使用中';
+                return `
+                    <div class="${color} border-2 rounded-lg p-5 text-center cursor-pointer hover:shadow-md transition"
+                         onclick="handleSeatClick(${seat.id}, '${seat.status}')">
+                        <div class="text-lg font-bold">${seat.seat_name}</div>
+                        <div class="text-sm mt-1">${statusText}</div>
+                    </div>
+                `;
+            }).join('');
+        });
+}
+
+function handleSeatClick(id, status) {
+    currentSeatId = id;
+    if (status === 'idle') {
+        if (!confirm('确认开台？')) return;
+        const memberPhone = currentMember ? currentMember.phone : null;
+        fetch(API + '/seats/open', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ seatId: id, memberPhone })
+        }).then(r => r.json())
+          .then(res => {
+              if (res.success) loadSeats();
+              else alert(res.msg);
+          });
+    } else {
+        openPayModal(id);
+    }
+}
+
+function openPayModal(seatId) {
+    fetch(API + '/seats')
+        .then(r => r.json())
+        .then(res => {
+            const seat = res.data.find(s => s.id === seatId);
+            // 预估时长和金额
+            const duration = 60; 
+            const amount = Math.max(duration * seat.price_per_min, 5);
+            
+            document.getElementById('pay-seat').innerText = seat.seat_name;
+            document.getElementById('pay-duration').innerText = duration;
+            document.getElementById('pay-amount').innerText = amount.toFixed(2);
+            document.getElementById('pay-modal').classList.remove('hidden');
+        });
+}
+
+function closePayModal() {
+    document.getElementById('pay-modal').classList.add('hidden');
+}
+
+function confirmPay() {
+    const useBalance = document.getElementById('use-balance').checked;
+    const payType = document.getElementById('pay-type').value;
+    
+    fetch(API + '/seats/close', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ seatId: currentSeatId, payType, useBalance })
+    }).then(r => r.json())
+      .then(res => {
+          if (res.success) {
+              alert('结账成功！金额：' + res.data.totalAmount.toFixed(2) + '元');
+              closePayModal();
+              loadSeats();
+              if (currentMember) searchMember();
+          } else {
+              alert(res.msg);
+          }
+      });
+}
+
+// 会员查询
+function searchMember() {
+    const phone = document.getElementById('member-phone').value;
+    if (phone.length < 11) {
+        currentMember = null;
+        document.getElementById('member-info').classList.add('hidden');
+        return;
+    }
+    
+    fetch(API + '/member/info?phone=' + phone)
+        .then(r => r.json())
+        .then(res => {
+            const info = document.getElementById('member-info');
+            if (res.success) {
+                currentMember = res.data;
+                info.innerHTML = `
+                    <p>姓名：${currentMember.name} | ${currentMember.level}</p>
+                    <p>余额：¥${currentMember.balance.toFixed(2)} | 积分：${currentMember.points}</p>
+                `;
+                info.classList.remove('hidden');
+            } else {
+                currentMember = null;
+                info.classList.add('hidden');
+            }
+        });
+}
+
+// 团购核销
+function verifyGroupon() {
+    const code = document.getElementById('groupon-code').value.trim();
+    if (!code) return alert('请输入券码');
+    
+    fetch(API + '/groupon/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code })
+    }).then(r => r.json())
+      .then(res => {
+          if (res.success) {
+              alert('核销成功！\n套餐：' + res.data.package_name);
+              document.getElementById('groupon-code').value = '';
+          } else {
+              alert(res.msg);
+          }
+      });
+}
+
+function logout() {
+    localStorage.removeItem('staff');
+    location.href = '/admin.html';
+}
+
+// 自动刷新台位状态
+setInterval(loadSeats, 5000);
+loadSeats();
+</script>
+</body>
+</html>
